@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user is admin
+    function isAdmin() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/user/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // Helper function to check if user owns the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // User collection (số ít)
+    match /user/{userId} {
+      // Anyone authenticated can read user profiles
+      allow read: if isAuthenticated();
+      
+      // Users can only update their own profile
+      allow update: if isOwner(userId);
+      
+      // Only allow creation during signup (handled by Firebase Auth)
+      allow create: if isOwner(userId);
+      
+      // No deletion allowed
+      allow delete: if false;
+    }
+    
+    // Repository items collection
+    match /repository_items/{itemId} {
+      // Anyone authenticated can read items
+      allow read: if isAuthenticated();
+      
+      // Only admins can create, update, or delete items
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // Bookmarks collection
+    match /bookmarks/{bookmarkId} {
+      // Users can only read their own bookmarks
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // Users can only create bookmarks for themselves
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Users can only delete their own bookmarks
+      allow delete: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+      
+      // No updates allowed
+      allow update: if false;
+    }
+  }
+}
